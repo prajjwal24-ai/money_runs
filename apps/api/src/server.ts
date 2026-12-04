@@ -1,13 +1,17 @@
-
 import express from "express";
 import cors from "cors";
 import { pool } from "./config/database.js";
+import productRoutes from "./modules/products/product.routes.js";
+import businessRoutes from "./modules/businesses/business.routes.js";
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
+app.use("/api/businesses", businessRoutes);
+
+app.use("/api/products", productRoutes);
 // Backend health check
 app.get("/api/health", (req, res) => {
   res.status(200).json({

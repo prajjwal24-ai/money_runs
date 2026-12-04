@@ -1,10 +1,18 @@
 
 import { Router } from "express";
-import { createProductController } from "./product.controller.js";
+
+import {
+  createProductController,
+  getProductsController,
+  updateProductController,
+  deleteProductController,
+} from "./product.controller.js";
 
 const router = Router();
 
-// POST /api/products
 router.post("/", createProductController);
+router.get("/", getProductsController);
+router.patch("/:id", updateProductController);
+router.delete("/:id", deleteProductController);
 
 export default router;
