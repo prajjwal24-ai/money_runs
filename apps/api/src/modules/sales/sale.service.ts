@@ -101,3 +101,54 @@ export async function createSale(data: CreateSaleInput) {
     client.release();
   }
 }
+
+
+export async function getSales(businessId: string) {
+    
+  const result = await pool.query(
+    `SELECT *
+     FROM sales
+     WHERE business_id = $1
+     ORDER BY sale_date DESC`,
+    [businessId]
+  );
+
+  return result.rows;
+}
+
+export async function getSaleById(
+  saleId: string,
+  businessId: string
+) {
+  const saleResult = await pool.query(
+    `SELECT *
+     FROM sales
+     WHERE id = $1 AND business_id = $2`,
+    [saleId, businessId]
+  );
+
+  if (saleResult.rows.length === 0) {
+    return null;
+  }
+
+  const sale = saleResult.rows[0];
+
+  const itemsResult = await pool.query(
+    `SELECT
+       si.id,
+       si.product_id,
+       p.name AS product_name,
+       si.quantity,
+       si.unit_price,
+       si.subtotal
+     FROM sale_items si
+     JOIN products p ON p.id = si.product_id
+     WHERE si.sale_id = $1`,
+    [saleId]
+  );
+
+  return {
+    ...sale,
+    items: itemsResult.rows,
+  };
+}

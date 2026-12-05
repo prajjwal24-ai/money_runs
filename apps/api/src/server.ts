@@ -4,15 +4,21 @@ import { pool } from "./config/database.js";
 import productRoutes from "./modules/products/product.routes.js";
 import businessRoutes from "./modules/businesses/business.routes.js";
 import saleRoutes from "./modules/sales/sale.routes.js";
+import paymentRoutes from "./modules/payments/payment.routes.js";
+import dashboardRoutes from "./modules/dashboard/dashboard.routes.js";
+import recentSalesRoutes from "./modules/dashboard/recent-sales.routes.js";
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
+app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/businesses", businessRoutes);
 app.use("/api/sales", saleRoutes);
 app.use("/api/products", productRoutes);
+app.use("/api/payments", paymentRoutes);
+app.use("/api/dashboard/recent-sales", recentSalesRoutes);
 
 // Backend health check
 app.get("/api/health", (req, res) => {
