@@ -7,6 +7,7 @@ import saleRoutes from "./modules/sales/sale.routes.js";
 import paymentRoutes from "./modules/payments/payment.routes.js";
 import dashboardRoutes from "./modules/dashboard/dashboard.routes.js";
 import recentSalesRoutes from "./modules/dashboard/recent-sales.routes.js";
+import packageRoutes from "./modules/packages/package.routes.js";
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.use("/api/sales", saleRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/dashboard/recent-sales", recentSalesRoutes);
+app.use("/api/packages", packageRoutes);
 
 // Backend health check
 app.get("/api/health", (req, res) => {

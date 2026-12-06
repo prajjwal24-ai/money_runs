@@ -8,10 +8,16 @@ import type {
 export async function createProduct(data: CreateProductInput) {
   const query = `
     INSERT INTO products (
-      business_id, name, sku, selling_price,
-      purchase_price, stock_quantity, low_stock_threshold
+      business_id,
+      name,
+      sku,
+      selling_price,
+      purchase_price,
+      stock_quantity,
+      low_stock_threshold,
+      stock_unit
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
     RETURNING *;
   `;
 
@@ -23,15 +29,18 @@ export async function createProduct(data: CreateProductInput) {
     data.purchase_price,
     data.stock_quantity,
     data.low_stock_threshold,
+    data.stock_unit,
   ];
 
   const result = await pool.query(query, values);
+
   return result.rows[0];
 }
 
 export async function getProducts(businessId: string) {
   const result = await pool.query(
-    `SELECT * FROM products
+    `SELECT *
+     FROM products
      WHERE business_id = $1
      ORDER BY created_at DESC`,
     [businessId]
@@ -55,7 +64,8 @@ export async function updateProduct(
 
   const query = `
     UPDATE products
-    SET ${setClause}, updated_at = CURRENT_TIMESTAMP
+    SET ${setClause},
+        updated_at = CURRENT_TIMESTAMP
     WHERE id = $${fields.length + 1}
       AND business_id = $${fields.length + 2}
     RETURNING *;
