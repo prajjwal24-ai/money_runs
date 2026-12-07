@@ -9,7 +9,10 @@ export async function createSale(data: CreateSaleInput) {
   try {
     await client.query("BEGIN");
 
-    const productIds = [...new Set(data.items.map((item) => item.product_id))];
+    const productIds = [
+      ...new Set(data.items.map((item) => item.product_id)),
+    ];
+
     const packageIds = data.items
       .filter((item) => item.package_id)
       .map((item) => item.package_id!);
@@ -53,8 +56,12 @@ export async function createSale(data: CreateSaleInput) {
         [packageIds, productIds, data.business_id]
       );
 
-      if (packageResult.rows.length !== new Set(packageIds).size) {
-        throw new Error("One or more packages are invalid or inactive");
+      if (
+        packageResult.rows.length !== new Set(packageIds).size
+      ) {
+        throw new Error(
+          "One or more packages are invalid or inactive"
+        );
       }
 
       for (const pkg of packageResult.rows) {
@@ -84,30 +91,36 @@ export async function createSale(data: CreateSaleInput) {
         selectedPackage &&
         selectedPackage.product_id !== item.product_id
       ) {
-        throw new Error("Package does not belong to this product");
+        throw new Error(
+          "Package does not belong to this product"
+        );
       }
 
       const quantity = item.quantity;
 
-      const stockDeducted = selectedPackage
+      const rawStockDeducted = selectedPackage
         ? quantity * Number(selectedPackage.package_size)
         : quantity;
 
-      // Stock supports maximum 3 decimal places.
-      if (Number(stockDeducted.toFixed(3)) !== stockDeducted) {
-        throw new Error("Stock deduction can have at most 3 decimal places");
-      }
+      const stockDeducted = Number(
+        rawStockDeducted.toFixed(3)
+      );
 
-      if (Number(product.stock_quantity) < stockDeducted) {
-        throw new Error(`Insufficient stock for ${product.name}`);
+      if (
+        Math.abs(rawStockDeducted - stockDeducted) > 1e-9
+      ) {
+        throw new Error(
+          "Stock deduction can have at most 3 decimal places"
+        );
       }
 
       const unitPrice = selectedPackage
         ? Number(selectedPackage.selling_price)
         : Number(product.selling_price);
 
-      // Calculate monetary values in paise.
-      const subtotalPaise = Math.round(unitPrice * quantity * 100);
+      const subtotalPaise = Math.round(
+        unitPrice * quantity * 100
+      );
 
       totalAmountPaise += subtotalPaise;
 
@@ -119,21 +132,45 @@ export async function createSale(data: CreateSaleInput) {
         subtotal: subtotalPaise / 100,
         stock_quantity_deducted: stockDeducted,
         sale_unit: selectedPackage ? "package" : "loose",
-        package_name_snapshot: selectedPackage?.package_name ?? null,
+        package_name_snapshot:
+          selectedPackage?.package_name ?? null,
         package_size_snapshot: selectedPackage
           ? Number(selectedPackage.package_size)
           : null,
       };
     });
 
+    // 4. Validate total stock required per product.
+    const requiredStockByProduct = new Map<string, number>();
+
+    for (const item of saleItems) {
+      const currentRequired =
+        requiredStockByProduct.get(item.product_id) ?? 0;
+
+      requiredStockByProduct.set(
+        item.product_id,
+        currentRequired + item.stock_quantity_deducted
+      );
+    }
+
+    for (const [productId, requiredStock] of requiredStockByProduct) {
+      const product = products.get(productId)!;
+
+      if (Number(product.stock_quantity) < requiredStock) {
+        throw new Error(
+          `Insufficient stock for ${product.name}`
+        );
+      }
+    }
+
     const totalAmount = totalAmountPaise / 100;
 
-    // 4. Generate invoice number.
+    // 5. Generate invoice number.
     const invoiceNumber = `INV-${randomUUID()
       .slice(0, 8)
       .toUpperCase()}`;
 
-    // 5. Create sale record.
+    // 6. Create sale record.
     const saleResult = await client.query(
       `INSERT INTO sales (
          business_id,
@@ -147,7 +184,7 @@ export async function createSale(data: CreateSaleInput) {
 
     const sale = saleResult.rows[0];
 
-    // 6. Save sale items and deduct stock.
+    // 7. Save sale items, deduct stock and record movements.
     for (const item of saleItems) {
       await client.query(
         `INSERT INTO sale_items (
@@ -177,13 +214,54 @@ export async function createSale(data: CreateSaleInput) {
         ]
       );
 
-      await client.query(
+      // Deduct product stock.
+      const stockResult = await client.query(
         `UPDATE products
          SET stock_quantity = stock_quantity - $1,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = $2
-           AND business_id = $3`,
-        [item.stock_quantity_deducted, item.product_id, data.business_id]
+           AND business_id = $3
+         RETURNING stock_quantity`,
+        [
+          item.stock_quantity_deducted,
+          item.product_id,
+          data.business_id,
+        ]
+      );
+
+      if (stockResult.rows.length === 0) {
+        throw new Error("Stock update failed");
+      }
+
+      const newStock = Number(
+        stockResult.rows[0].stock_quantity
+      );
+
+      const previousStock =
+        newStock + item.stock_quantity_deducted;
+
+      // Record stock movement.
+      await client.query(
+        `INSERT INTO stock_movements (
+           business_id,
+           product_id,
+           movement_type,
+           quantity_change,
+           previous_stock,
+           new_stock,
+           sale_id,
+           notes
+         )
+         VALUES ($1, $2, 'sale', $3, $4, $5, $6, $7)`,
+        [
+          data.business_id,
+          item.product_id,
+          -item.stock_quantity_deducted,
+          previousStock,
+          newStock,
+          sale.id,
+          `Stock deducted for invoice ${invoiceNumber}`,
+        ]
       );
     }
 
@@ -200,7 +278,6 @@ export async function createSale(data: CreateSaleInput) {
     client.release();
   }
 }
-
 
 export async function getSales(businessId: string) {
   const result = await pool.query(
@@ -249,7 +326,7 @@ export async function getSaleById(
   saleId: string,
   businessId: string
 ) {
-  // Step 1: Fetch sale
+  // Step 1: Fetch sale.
   const saleResult = await pool.query(
     `SELECT *
      FROM sales
@@ -263,23 +340,28 @@ export async function getSaleById(
 
   const sale = saleResult.rows[0];
 
-  // Step 2: Fetch sale items
+  // Step 2: Fetch sale items.
   const itemsResult = await pool.query(
     `SELECT
        si.id,
        si.product_id,
        p.name AS product_name,
        p.sku,
+       si.package_id,
        si.quantity,
        si.unit_price,
-       si.subtotal
+       si.subtotal,
+       si.stock_quantity_deducted,
+       si.sale_unit,
+       si.package_name_snapshot,
+       si.package_size_snapshot
      FROM sale_items si
      JOIN products p ON p.id = si.product_id
      WHERE si.sale_id = $1`,
     [saleId]
   );
 
-  // Step 3: Fetch payment history
+  // Step 3: Fetch payment history.
   const paymentsResult = await pool.query(
     `SELECT
        id,
@@ -294,15 +376,18 @@ export async function getSaleById(
     [saleId]
   );
 
-  // Step 4: Calculate total paid
+  // Step 4: Calculate total paid in paise.
   const totalPaid = paymentsResult.rows.reduce(
-    (sum, payment) => sum + Math.round(Number(payment.amount) * 100),
+    (sum, payment) =>
+      sum + Math.round(Number(payment.amount) * 100),
     0
   );
 
-  const totalAmount = Math.round(Number(sale.total_amount) * 100);
+  const totalAmount = Math.round(
+    Number(sale.total_amount) * 100
+  );
 
-  // Step 5: Calculate pending amount
+  // Step 5: Calculate pending amount.
   const pendingAmount = totalAmount - totalPaid;
 
   return {
@@ -313,3 +398,4 @@ export async function getSaleById(
     pending_amount: pendingAmount / 100,
   };
 }
+

@@ -8,12 +8,16 @@ import paymentRoutes from "./modules/payments/payment.routes.js";
 import dashboardRoutes from "./modules/dashboard/dashboard.routes.js";
 import recentSalesRoutes from "./modules/dashboard/recent-sales.routes.js";
 import packageRoutes from "./modules/packages/package.routes.js";
+import inventoryRoutes from "./modules/inventory/inventory.routes.js";
+import supplierRoutes from "./modules/suppliers/supplier.routes.js";
+import purchaseRoutes from "./modules/purchases/purchase.routes.js";
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
+app.use("/api/purchases", purchaseRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/businesses", businessRoutes);
 app.use("/api/sales", saleRoutes);
@@ -21,6 +25,9 @@ app.use("/api/products", productRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/dashboard/recent-sales", recentSalesRoutes);
 app.use("/api/packages", packageRoutes);
+app.use("/api/inventory", inventoryRoutes);
+// Supplier API routes
+app.use("/api/suppliers", supplierRoutes);
 
 // Backend health check
 app.get("/api/health", (req, res) => {
