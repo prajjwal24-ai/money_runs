@@ -9,6 +9,25 @@ export async function createSale(data: CreateSaleInput) {
   try {
     await client.query("BEGIN");
 
+    // 1. Validate customer if provided.
+    if (data.customer_id) {
+      const customerResult = await client.query(
+        `SELECT id
+         FROM customers
+         WHERE id = $1
+           AND business_id = $2
+           AND is_active = true
+         FOR UPDATE`,
+        [data.customer_id, data.business_id]
+      );
+
+      if (customerResult.rows.length === 0) {
+        throw new Error(
+          "Customer not found, inactive, or does not belong to this business"
+        );
+      }
+    }
+
     const productIds = [
       ...new Set(data.items.map((item) => item.product_id)),
     ];
@@ -17,7 +36,7 @@ export async function createSale(data: CreateSaleInput) {
       .filter((item) => item.package_id)
       .map((item) => item.package_id!);
 
-    // 1. Fetch and lock products belonging to this business.
+    // 2. Fetch and lock products belonging to this business.
     const productResult = await client.query(
       `SELECT id, name, selling_price, stock_quantity
        FROM products
@@ -35,7 +54,7 @@ export async function createSale(data: CreateSaleInput) {
       productResult.rows.map((product) => [product.id, product])
     );
 
-    // 2. Fetch and lock selected active packages.
+    // 3. Fetch and lock selected active packages.
     const packages = new Map();
 
     if (packageIds.length > 0) {
@@ -69,7 +88,7 @@ export async function createSale(data: CreateSaleInput) {
       }
     }
 
-    // 3. Calculate prices and stock deductions.
+    // 4. Calculate prices and stock deductions.
     let totalAmountPaise = 0;
 
     const saleItems = data.items.map((item) => {
@@ -140,7 +159,7 @@ export async function createSale(data: CreateSaleInput) {
       };
     });
 
-    // 4. Validate total stock required per product.
+    // 5. Validate total stock required per product.
     const requiredStockByProduct = new Map<string, number>();
 
     for (const item of saleItems) {
@@ -165,26 +184,32 @@ export async function createSale(data: CreateSaleInput) {
 
     const totalAmount = totalAmountPaise / 100;
 
-    // 5. Generate invoice number.
+    // 6. Generate invoice number.
     const invoiceNumber = `INV-${randomUUID()
       .slice(0, 8)
       .toUpperCase()}`;
 
-    // 6. Create sale record.
+    // 7. Create sale record with optional customer.
     const saleResult = await client.query(
       `INSERT INTO sales (
          business_id,
+         customer_id,
          invoice_number,
          total_amount
        )
-       VALUES ($1, $2, $3)
+       VALUES ($1, $2, $3, $4)
        RETURNING *`,
-      [data.business_id, invoiceNumber, totalAmount]
+      [
+        data.business_id,
+        data.customer_id ?? null,
+        invoiceNumber,
+        totalAmount,
+      ]
     );
 
     const sale = saleResult.rows[0];
 
-    // 7. Save sale items, deduct stock and record movements.
+    // 8. Save sale items, deduct stock and record movements.
     for (const item of saleItems) {
       await client.query(
         `INSERT INTO sale_items (
@@ -284,6 +309,8 @@ export async function getSales(businessId: string) {
     `SELECT
        s.id,
        s.business_id,
+       s.customer_id,
+       c.name AS customer_name,
        s.invoice_number,
        s.total_amount,
        s.sale_date,
@@ -304,6 +331,10 @@ export async function getSales(businessId: string) {
        END AS payment_status
 
      FROM sales s
+
+     LEFT JOIN customers c
+       ON c.id = s.customer_id
+      AND c.business_id = s.business_id
 
      LEFT JOIN (
        SELECT
@@ -326,11 +357,18 @@ export async function getSaleById(
   saleId: string,
   businessId: string
 ) {
-  // Step 1: Fetch sale.
+  // 1. Fetch sale with customer details.
   const saleResult = await pool.query(
-    `SELECT *
-     FROM sales
-     WHERE id = $1 AND business_id = $2`,
+    `SELECT
+       s.*,
+       c.name AS customer_name,
+       c.phone AS customer_phone
+     FROM sales s
+     LEFT JOIN customers c
+       ON c.id = s.customer_id
+      AND c.business_id = s.business_id
+     WHERE s.id = $1
+       AND s.business_id = $2`,
     [saleId, businessId]
   );
 
@@ -340,7 +378,7 @@ export async function getSaleById(
 
   const sale = saleResult.rows[0];
 
-  // Step 2: Fetch sale items.
+  // 2. Fetch sale items.
   const itemsResult = await pool.query(
     `SELECT
        si.id,
@@ -361,7 +399,7 @@ export async function getSaleById(
     [saleId]
   );
 
-  // Step 3: Fetch payment history.
+  // 3. Fetch payment history.
   const paymentsResult = await pool.query(
     `SELECT
        id,
@@ -376,7 +414,7 @@ export async function getSaleById(
     [saleId]
   );
 
-  // Step 4: Calculate total paid in paise.
+  // 4. Calculate total paid in paise.
   const totalPaid = paymentsResult.rows.reduce(
     (sum, payment) =>
       sum + Math.round(Number(payment.amount) * 100),
@@ -387,7 +425,7 @@ export async function getSaleById(
     Number(sale.total_amount) * 100
   );
 
-  // Step 5: Calculate pending amount.
+  // 5. Calculate pending amount.
   const pendingAmount = totalAmount - totalPaid;
 
   return {

@@ -3,6 +3,11 @@ import { z } from "zod";
 export const createSaleSchema = z.object({
   business_id: z.string().uuid("Invalid business ID"),
 
+  customer_id: z.string()
+    .uuid("Invalid customer ID")
+    .nullable()
+    .optional(),
+
   items: z.array(
     z.object({
       product_id: z.string().uuid("Invalid product ID"),
@@ -33,9 +38,11 @@ export const createSaleSchema = z.object({
 export const saleDetailsQuerySchema = z.object({
   business_id: z.string().uuid("Invalid business ID"),
 });
+
 export const saleIdParamSchema = z.object({
   id: z.string().uuid("Invalid sale ID"),
 });
+
 export type CreateSaleInput = z.infer<typeof createSaleSchema>;
 export type SaleDetailsQuery = z.infer<typeof saleDetailsQuerySchema>;
 export type SaleIdParam = z.infer<typeof saleIdParamSchema>;
