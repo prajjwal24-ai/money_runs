@@ -123,3 +123,69 @@ export async function deactivateCustomer(
 
   return result.rows[0];
 }
+
+
+
+// Get all sales and payment details of a customer
+export async function getCustomerSalesHistory(
+  customerId: string,
+  businessId: string
+) {
+  // Check whether customer exists in this business.
+  const customerResult = await pool.query(
+    `SELECT id, name, phone
+     FROM customers
+     WHERE id = $1
+       AND business_id = $2`,
+    [customerId, businessId]
+  );
+
+  if (customerResult.rows.length === 0) {
+    throw new Error("Customer not found");
+  }
+
+  // Fetch sales with their payment summaries.
+  const salesResult = await pool.query(
+    `SELECT
+       s.id,
+       s.invoice_number,
+       s.total_amount,
+       s.sale_date,
+
+       COALESCE(p.total_paid, 0) AS total_paid,
+
+       s.total_amount - COALESCE(p.total_paid, 0)
+         AS pending_amount,
+
+       CASE
+         WHEN COALESCE(p.total_paid, 0) = 0
+           THEN 'unpaid'
+
+         WHEN COALESCE(p.total_paid, 0) >= s.total_amount
+           THEN 'paid'
+
+         ELSE 'partially_paid'
+       END AS payment_status
+
+     FROM sales s
+
+     LEFT JOIN (
+       SELECT
+         sale_id,
+         SUM(amount) AS total_paid
+       FROM payments
+       GROUP BY sale_id
+     ) p ON p.sale_id = s.id
+
+     WHERE s.customer_id = $1
+       AND s.business_id = $2
+
+     ORDER BY s.sale_date DESC`,
+    [customerId, businessId]
+  );
+
+  return {
+    customer: customerResult.rows[0],
+    sales: salesResult.rows,
+  };
+}

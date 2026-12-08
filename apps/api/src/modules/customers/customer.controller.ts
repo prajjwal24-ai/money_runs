@@ -11,6 +11,7 @@ import {
   getCustomerById,
   updateCustomer,
   deactivateCustomer,
+  getCustomerSalesHistory,
 } from "./customer.service.js";
 
 // Safely get customer ID from route parameters
@@ -234,6 +235,54 @@ export async function deactivateCustomerController(
     return res.status(500).json({
       success: false,
       message: "Failed to deactivate customer",
+    });
+  }
+}
+
+
+export async function getCustomerSalesHistoryController(
+  req: Request,
+  res: Response
+) {
+  const id = getParamId(req);
+
+  if (!id) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid customer ID",
+    });
+  }
+
+  try {
+    const businessId = req.query.business_id as string;
+
+    if (!businessId) {
+      return res.status(400).json({
+        success: false,
+        message: "business_id is required",
+      });
+    }
+
+    const history = await getCustomerSalesHistory(id, businessId);
+
+    return res.status(200).json({
+      success: true,
+      message: "Customer sales history fetched successfully",
+      data: history,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "Customer not found") {
+      return res.status(404).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    console.error("Customer sales history error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch customer sales history",
     });
   }
 }

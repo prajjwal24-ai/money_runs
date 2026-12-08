@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 
 import {
@@ -6,6 +7,7 @@ import {
   getCustomerByIdController,
   updateCustomerController,
   deactivateCustomerController,
+  getCustomerSalesHistoryController,
 } from "./customer.controller.js";
 
 const router = Router();
@@ -15,6 +17,9 @@ router.post("/", createCustomerController);
 
 // Get all customers with optional search
 router.get("/", getCustomersController);
+
+// Get customer sales history
+router.get("/:id/sales", getCustomerSalesHistoryController);
 
 // Get customer details
 router.get("/:id", getCustomerByIdController);
@@ -26,4 +31,3 @@ router.patch("/:id", updateCustomerController);
 router.patch("/:id/deactivate", deactivateCustomerController);
 
 export default router;
-
