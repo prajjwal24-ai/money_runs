@@ -13,12 +13,13 @@ import {
   deleteBusiness,
 } from "./business.service.js";
 
+// Get business ID from route params
 function getBusinessId(req: Request): string | null {
   const id = req.params.id;
-
   return typeof id === "string" ? id : null;
 }
 
+// Create business
 export async function createBusinessController(
   req: Request,
   res: Response
@@ -34,7 +35,12 @@ export async function createBusinessController(
       });
     }
 
-    const business = await createBusiness(validation.data);
+    const user = res.locals.user;
+
+    const business = await createBusiness(
+      validation.data,
+      user.id
+    );
 
     return res.status(201).json({
       success: true,
@@ -51,12 +57,15 @@ export async function createBusinessController(
   }
 }
 
+// Get only businesses of logged-in user
 export async function getBusinessesController(
   req: Request,
   res: Response
 ) {
   try {
-    const businesses = await getBusinesses();
+    const user = res.locals.user;
+
+    const businesses = await getBusinesses(user.id);
 
     return res.status(200).json({
       success: true,
@@ -73,6 +82,7 @@ export async function getBusinessesController(
   }
 }
 
+// Update business
 export async function updateBusinessController(
   req: Request,
   res: Response
@@ -97,15 +107,18 @@ export async function updateBusinessController(
       });
     }
 
+    const user = res.locals.user;
+
     const business = await updateBusiness(
       businessId,
+      user.id,
       validation.data
     );
 
     if (!business) {
-      return res.status(404).json({
+      return res.status(403).json({
         success: false,
-        message: "Business not found",
+        message: "Business not found or you do not have update permission",
       });
     }
 
@@ -124,6 +137,7 @@ export async function updateBusinessController(
   }
 }
 
+// Delete business (owner only)
 export async function deleteBusinessController(
   req: Request,
   res: Response
@@ -138,12 +152,17 @@ export async function deleteBusinessController(
       });
     }
 
-    const business = await deleteBusiness(businessId);
+    const user = res.locals.user;
+
+    const business = await deleteBusiness(
+      businessId,
+      user.id
+    );
 
     if (!business) {
-      return res.status(404).json({
+      return res.status(403).json({
         success: false,
-        message: "Business not found",
+        message: "Business not found or owner permission required",
       });
     }
 

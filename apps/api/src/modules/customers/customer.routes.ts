@@ -11,7 +11,13 @@ import {
   getCustomerOutstandingDuesController,
 } from "./customer.controller.js";
 
+import { requireAuth } from "../../middleware/auth.middleware.js";
+import { requireBusinessAccess } from "../../middleware/business.middleware.js";
+
 const router = Router();
+
+// Protect all customer routes
+router.use(requireAuth, requireBusinessAccess);
 
 // Create customer
 router.post("/", createCustomerController);
@@ -38,3 +44,4 @@ router.patch("/:id", updateCustomerController);
 router.patch("/:id/deactivate", deactivateCustomerController);
 
 export default router;
+

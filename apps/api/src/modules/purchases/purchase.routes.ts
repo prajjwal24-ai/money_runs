@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 
 import {
@@ -6,7 +7,13 @@ import {
   getPurchaseByIdController,
 } from "./purchase.controller.js";
 
+import { requireAuth } from "../../middleware/auth.middleware.js";
+import { requireBusinessAccess } from "../../middleware/business.middleware.js";
+
 const router = Router();
+
+// Protect all purchase routes
+router.use(requireAuth, requireBusinessAccess);
 
 // Create a new purchase
 router.post("/", createPurchaseController);
