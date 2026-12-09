@@ -189,3 +189,53 @@ export async function getCustomerSalesHistory(
     sales: salesResult.rows,
   };
 }
+
+// Get outstanding dues of all customers in a business
+export async function getCustomerOutstandingDues(
+  businessId: string
+) {
+  const result = await pool.query(
+    `SELECT
+       c.id AS customer_id,
+       c.name AS customer_name,
+       c.phone,
+
+       COUNT(s.id) AS total_sales,
+
+       COALESCE(SUM(s.total_amount), 0) AS total_sales_amount,
+
+       COALESCE(SUM(payment_totals.total_paid), 0) AS total_paid,
+
+       SUM(
+  s.total_amount - COALESCE(payment_totals.total_paid, 0)
+) AS outstanding_amount
+
+     FROM customers c
+
+     INNER JOIN sales s
+       ON s.customer_id = c.id
+      AND s.business_id = c.business_id
+
+     LEFT JOIN (
+       SELECT
+         sale_id,
+         SUM(amount) AS total_paid
+       FROM payments
+       GROUP BY sale_id
+     ) payment_totals
+       ON payment_totals.sale_id = s.id
+
+     WHERE c.business_id = $1
+
+     GROUP BY c.id, c.name, c.phone
+
+     HAVING SUM(
+       s.total_amount - COALESCE(payment_totals.total_paid, 0)
+     ) > 0
+
+     ORDER BY outstanding_amount DESC`,
+    [businessId]
+  );
+
+  return result.rows;
+}

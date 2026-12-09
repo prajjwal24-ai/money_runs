@@ -8,6 +8,7 @@ import {
   updateCustomerController,
   deactivateCustomerController,
   getCustomerSalesHistoryController,
+  getCustomerOutstandingDuesController,
 } from "./customer.controller.js";
 
 const router = Router();
@@ -17,6 +18,12 @@ router.post("/", createCustomerController);
 
 // Get all customers with optional search
 router.get("/", getCustomersController);
+
+// Get customer outstanding dues
+router.get(
+  "/outstanding-dues",
+  getCustomerOutstandingDuesController
+);
 
 // Get customer sales history
 router.get("/:id/sales", getCustomerSalesHistoryController);

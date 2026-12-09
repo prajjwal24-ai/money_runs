@@ -9,6 +9,7 @@ import {
   createCustomer,
   getCustomers,
   getCustomerById,
+  getCustomerOutstandingDues,
   updateCustomer,
   deactivateCustomer,
   getCustomerSalesHistory,
@@ -283,6 +284,41 @@ export async function getCustomerSalesHistoryController(
     return res.status(500).json({
       success: false,
       message: "Failed to fetch customer sales history",
+    });
+  }
+}
+
+export async function getCustomerOutstandingDuesController(
+  req: Request,
+  res: Response
+) {
+  try {
+    const businessId = req.query.business_id;
+
+    if (
+      typeof businessId !== "string" ||
+      !businessId
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "business_id is required",
+      });
+    }
+
+    const dues = await getCustomerOutstandingDues(businessId);
+
+    return res.status(200).json({
+      success: true,
+      message: "Customer outstanding dues fetched successfully",
+      count: dues.length,
+      data: dues,
+    });
+  } catch (error) {
+    console.error("Customer outstanding dues error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch customer outstanding dues",
     });
   }
 }
